@@ -308,6 +308,37 @@ class CompilerTests(unittest.TestCase):
         f['files'][0].update(patch='@@ -1,0 +1 @@\n+log("ready")', additions=1,deletions=0)
         self.assertEqual(rs.select(f).rule_ids,())
 
+    def test_bot_inline_comment_falls_back_to_formal_review_summary(self):
+        f=fixture()
+        f['review_comments']=[{'path':'app.py','body':'Coverage report: 98% covered','user':{'type':'Bot'}}]
+        f['review_summaries']=[{'body':'Please switch utcnow to timezone-aware UTC timestamps.'}]
+        ev=rs.select(f)
+        self.assertEqual(ev.rule_ids,('aware-utc',))
+        self.assertEqual(ev.document['review_comments'][0]['kind'],'formal')
+
+    def test_checker_supports_directory_scan_and_dotted_imports(self):
+        from check_template import python_candidates
+        code='import datetime.datetime\nimport pickle as pk\npk.loads(blob)\n'
+        self.assertIn((3,'pickle-loads-unsafe'),list(python_candidates(code,{'pickle-loads-unsafe'})))
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            out=root/'skill'
+            rs.render(fixture(),out)
+            scan_dir=root/'src'
+            (scan_dir/'sub').mkdir(parents=True)
+            (scan_dir/'README.md').write_text('ignore me')
+            (scan_dir/'sub'/'bad.py').write_text('from datetime import datetime\ndatetime.utcnow()\n')
+            run=subprocess.run([sys.executable,str(out/'check_pattern.py'),str(scan_dir)],capture_output=True,text=True)
+            self.assertEqual(run.returncode,1,run.stderr)
+            self.assertIn('bad.py:2:',run.stdout)
+
+    def test_cli_rules_lists_catalog(self):
+        buf=io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(rs.main(['rules']),0)
+        self.assertIn('pickle-loads-unsafe',buf.getvalue())
+        self.assertIn('dangerously-set-innerhtml',buf.getvalue())
+
 RULE_FIXTURES={
     'aware-utc':('.py','stamp = datetime.utcnow()','stamp = datetime.now(timezone.utc)',
         'from datetime import datetime\n'+ 'stamp = datetime.utcnow()', 'from datetime import datetime, timezone\nstamp = datetime.now(timezone.utc)'),
@@ -322,9 +353,13 @@ RULE_FIXTURES={
     'missing-timeout-requests':('.py','requests.get(url)','requests.get(url, timeout=5)','import requests\nrequests.get(url)','import requests\nrequests.get(url, timeout=5)'),
     'yaml-safe-loader':('.py','yaml.load(blob)','yaml.safe_load(blob)','import yaml\nyaml.load(blob)','import yaml\nyaml.safe_load(blob)'),
     'is-none-identity':('.py','missing = arg == None','missing = arg is None','missing = arg == None','missing = arg is None'),
+    'pickle-loads-unsafe':('.py','obj = pickle.loads(blob)','obj = json.loads(blob)','import pickle\nobj = pickle.loads(blob)','import json\nobj = json.loads(blob)'),
+    'open-missing-encoding':('.py','f = open(path, "r")','f = open(path, "r", encoding="utf-8")','f = open(path, "r")','f = open(path, "r", encoding="utf-8")'),
     'innerhtml-assignment':('.ts','node.innerHTML = label','node.textContent = label','node.innerHTML = label','node.textContent = label'),
     'eval-usage':('.js','const item = eval(raw)','const item = JSON.parse(raw)','const item = eval(raw)','const item = JSON.parse(raw)'),
     'unawaited-promise':('.ts','Promise.all(tasks);','await Promise.all(tasks);','Promise.all(tasks);','await Promise.all(tasks);'),
+    'dangerously-set-innerhtml':('.tsx','<div dangerouslySetInnerHTML={{__html: label}} />','<div>{label}</div>','<div dangerouslySetInnerHTML={{__html: label}} />','<div>{label}</div>'),
+    'new-function-eval':('.js','const fn = new Function(raw)','const data = JSON.parse(raw)','const fn = new Function(raw)','const data = JSON.parse(raw)'),
 }
 
 if __name__=='__main__': unittest.main()
