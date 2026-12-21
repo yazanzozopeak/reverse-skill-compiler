@@ -173,10 +173,9 @@ class GitHub:
         reviews = self.get(root+'/comments', per_page=100)
         if not isinstance(reviews,list) or len(reviews) >= 100:
             raise Reject('review comments missing or exceed the review limit')
-        # Some PRs carry only a formal review body. Use it as context, not as an
-        # inline review comment unless it actually contains a substantive note.
+        # Some PRs carry only a formal review body (or only bot/non-substantive inline notes).
         summaries = []
-        if not reviews:
+        if not any(eligible_review(x) for x in reviews):
             summaries = self.get(root+'/reviews', per_page=100)
             if not isinstance(summaries,list) or len(summaries) >= 100:
                 raise Reject('review evidence missing or exceeds the review limit')
@@ -336,9 +335,12 @@ def select(payload):
         if any(counts[k] is not None and counts[k]!=n for k,n in [('additions',nplus),('deletions',nminus)]):
             raise Reject('source patch is incomplete')
         summary.update(additions=nplus,deletions=nminus)
+        has_inline=any(eligible_review(x) for x in reviews)
         notes=[x for x in reviews if x.get('path')==f['filename'] and eligible_review(x)]
-        if not reviews:
+        kind='inline'
+        if not has_inline:
             notes=[x for x in summaries if eligible_review(x)]
+            kind='formal'
         if not chunks or not notes or not (nplus or nminus):
             continue
         qualifying+=1
@@ -350,7 +352,7 @@ def select(payload):
             seen.add(body)
             if len(document['review_comments'])>=36:
                 break
-            document['review_comments'].append(dict(file=name,kind='inline' if reviews else 'formal',
+            document['review_comments'].append(dict(file=name,kind=kind,
                                         excerpt=None if protected else body))
         for chunk in chunks:
             plus,minus=chunk['added'],chunk['removed']
@@ -475,6 +477,7 @@ def render(payload, directory):
 def main(argv=None):
     cli=argparse.ArgumentParser(description=__doc__)
     modes=cli.add_subparsers(dest='mode',required=True)
+    modes.add_parser('rules',help='List vetted catalog rules')
     for mode in ('pr','repo','offline'):
         p=modes.add_parser(mode)
         p.add_argument('source')
@@ -483,6 +486,10 @@ def main(argv=None):
             p.add_argument('--limit',type=int,default=5)
     a=cli.parse_args(argv)
     try:
+        if a.mode=='rules':
+            for key,r in load_rules().items():
+                print(f"{key} [{r['language']}]: {r['title']}")
+            return 0
         if a.mode=='offline':
             with open(a.source,'rb') as stream:
                 data=stream.read(MAX_BYTES+1)

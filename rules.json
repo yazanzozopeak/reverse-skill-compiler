@@ -156,6 +156,58 @@
       "after": "JSON input is parsed as data.",
       "rule": "Use JSON.parse plus shape validation for JSON input, or a purpose-built parser for another format.",
       "anti_pattern": "Do not use eval to parse data; JSON.parse is not a replacement for an expression language."
+    },
+    {
+      "id": "pickle-loads-unsafe",
+      "language": "python",
+      "before_regex": "\\bpickle\\.loads?\\(",
+      "after_regex": "\\bjson\\.loads?\\(",
+      "checker": "pickle-loads-unsafe",
+      "title": "Deserialize data without pickle",
+      "trigger": "Python code deserializing untrusted or external payloads.",
+      "before": "The loader deserialized arbitrary Python objects with pickle.",
+      "after": "The loader parses structured data with JSON.",
+      "rule": "Use JSON or another data-only format for external inputs instead of pickle.",
+      "anti_pattern": "Do not call pickle.loads or pickle.load on untrusted bytes."
+    },
+    {
+      "id": "open-missing-encoding",
+      "language": "python",
+      "before_regex": "\\bopen\\((?![^\\n]*\\bencoding\\s*=)(?![^\\n]*[\"\\x27][rwa+x]*b)[^\\n]*\\)",
+      "after_regex": "\\bopen\\([^\\n]*\\bencoding\\s*=\\s*[\"\\x27]utf-?8[\"\\x27]",
+      "checker": "open-missing-encoding",
+      "title": "Specify explicit UTF-8 encoding in open()",
+      "trigger": "Python text file I/O that must behave consistently across platforms.",
+      "before": "Text file open() relied on the platform locale encoding.",
+      "after": "The call passes encoding='utf-8' explicitly.",
+      "rule": "Always pass an explicit encoding for text files so Windows and Linux behave identically.",
+      "anti_pattern": "Do not rely on default locale encoding for UTF-8 project files."
+    },
+    {
+      "id": "dangerously-set-innerhtml",
+      "language": "javascript-typescript",
+      "before_regex": "\\bdangerouslySetInnerHTML\\b",
+      "after_regex": "\\.(?:textContent)\\s*=(?!=)|\\{[\\w.]+\\}",
+      "checker": "dangerously-set-innerhtml",
+      "title": "Avoid dangerouslySetInnerHTML for plain text",
+      "trigger": "React/TSX components rendering dynamic strings.",
+      "before": "Component injected raw HTML via dangerouslySetInnerHTML.",
+      "after": "Component renders escaped text directly.",
+      "rule": "Render text as normal JSX children unless sanitized HTML is explicitly required.",
+      "anti_pattern": "Do not pass unreviewed strings into dangerouslySetInnerHTML."
+    },
+    {
+      "id": "new-function-eval",
+      "language": "javascript-typescript",
+      "before_regex": "\\bnew\\s+Function\\s*\\(",
+      "after_regex": "\\bJSON\\.parse\\s*\\(",
+      "checker": "new-function-eval",
+      "title": "Avoid new Function() for parsing data",
+      "trigger": "JS/TS code dynamically evaluating strings as code.",
+      "before": "Strings were compiled at runtime with new Function().",
+      "after": "Data is parsed safely with JSON.parse().",
+      "rule": "Use JSON.parse or a dedicated parser instead of constructing functions from strings.",
+      "anti_pattern": "Do not treat new Function() as a safer alternative to eval()."
     }
   ]
 }

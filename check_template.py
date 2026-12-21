@@ -9,11 +9,16 @@ import tokenize
 PY_RULES = frozenset({
     'aware-utc', 'monotonic-elapsed', 'bare-except', 'mutable-default-arg',
     'shell-true-subprocess', 'missing-timeout-requests', 'yaml-safe-loader',
-    'sql-string-format', 'is-none-identity',
+    'sql-string-format', 'is-none-identity', 'pickle-loads-unsafe',
+    'open-missing-encoding',
 })
-JS_RULES = frozenset({'unawaited-promise', 'innerhtml-assignment', 'eval-usage'})
+JS_RULES = frozenset({
+    'unawaited-promise', 'innerhtml-assignment', 'eval-usage',
+    'dangerously-set-innerhtml', 'new-function-eval',
+})
 CHECKS = PY_RULES | JS_RULES
 JS_EXT = {'.js','.jsx','.ts','.tsx','.mjs','.cjs','.mts','.cts'}
+SKIP_DIRS = frozenset({'.git', 'node_modules', '__pycache__', '.venv', 'venv', 'dist', 'build'})
 
 
 def dotted(n):
@@ -30,8 +35,11 @@ def imports(tree):
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
             for item in n.names:
-                if '.' not in item.name:
-                    names[item.asname or item.name] = item.name
+                if item.asname:
+                    names[item.asname] = item.name
+                else:
+                    root = item.name.split('.', 1)[0]
+                    names[root] = root
         if isinstance(n, ast.ImportFrom) and n.level == 0 and n.module:
             for item in n.names:
                 names[item.asname or item.name] = n.module + '.' + item.name
@@ -88,6 +96,13 @@ def python_candidates(text, wanted):
             loader=keys.get('Loader', n.args[1] if len(n.args)>1 else None)
             if dotted(loader).split('.')[-1] not in {'SafeLoader','CSafeLoader'}:
                 yield n.lineno, 'yaml-safe-loader'
+        if name in {'pickle.loads','pickle.load'} and 'pickle-loads-unsafe' in wanted:
+            yield n.lineno, 'pickle-loads-unsafe'
+        if func=='open' and 'open-missing-encoding' in wanted and None not in keys:
+            mode_node=keys.get('mode', n.args[1] if len(n.args)>1 else None)
+            is_binary=isinstance(mode_node,ast.Constant) and isinstance(mode_node.value,str) and 'b' in mode_node.value
+            if not is_binary and 'encoding' not in keys and len(n.args)<4:
+                yield n.lineno, 'open-missing-encoding'
         if 'sql-string-format' in wanted and isinstance(n.func,ast.Attribute) and n.func.attr in ('execute','executemany') and n.args and interpolated_sql(n.args[0]):
             yield n.lineno, 'sql-string-format'
 
@@ -100,6 +115,8 @@ JS_RX={
     'innerhtml-assignment':re.compile(r'\.innerHTML\s*=(?!=)'),
     'eval-usage':re.compile(r'(?<![\w$.])eval\s*\('),
     'unawaited-promise':re.compile(r'^\s*Promise\.(?:all|race|any|allSettled|resolve|reject)\('),
+    'dangerously-set-innerhtml':re.compile(r'\bdangerouslySetInnerHTML\b'),
+    'new-function-eval':re.compile(r'\bnew\s+Function\s*\('),
 }
 
 
@@ -111,6 +128,20 @@ def javascript_candidates(text,wanted):
                 yield i,name
 
 
+def expand_targets(values, wanted):
+    allowed_ext=({'.py'} if wanted&PY_RULES else set())|(JS_EXT if wanted&JS_RULES else set())
+    for value in values:
+        path=Path(value)
+        if path.is_dir():
+            for child in sorted(path.rglob('*')):
+                if any(part in SKIP_DIRS or part.startswith('.') for part in child.relative_to(path).parts):
+                    continue
+                if child.is_file() and child.suffix.lower() in allowed_ext:
+                    yield child
+        else:
+            yield path
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('files',nargs='+')
@@ -120,9 +151,9 @@ def main():
         print('Run the generated checker, which includes vetted rule IDs.',file=sys.stderr)
         return 2
     rc=0
-    for value in args.files:
+    for path in expand_targets(args.files, wanted):
+        value=str(path)
         try:
-            path=Path(value)
             ext=path.suffix.lower()
             if not path.is_file() or path.stat().st_size>2_000_000:
                 raise ValueError
