@@ -19,15 +19,16 @@ Use real unified hunk headers in `patch`. Instead of `files`, use `diff` with a 
 
 ## Output and scope
 
-- Merged, 1–15 files; documentation, lockfile-only, typo and weak-evidence changes are skipped. The compiler uses title, description, file patches and review text as evidence, but does not copy them into outputs or execute them.
-- Known patterns: Python aware UTC timestamps and monotonic elapsed time. The checker is a narrow AST-based review guard, not a proof. Run it only on relevant Python files. It does not resolve every alias, shadowed name, or deliberate compatibility exception.
-- If a qualifying PR matches no unique supported pattern, output is `SKILL.md` + `CHECKLIST.md`, not an invented automatic check.
-- Security-sensitive or exploit-oriented changes are outside scope. This is not a security triage tool.
-- CLI exit codes: 0 emitted output; 2 skipped/ineligible; 1 operational error. Checker exit codes: 0 no matching calls, 1 found a pattern, 2 unreadable or invalid input.
+- Merged, 1–15 files. Documentation, lockfile-only, typo changes and weakly reviewed PRs are skipped. Multiple confirmed cues can produce one compact skill.
+- **Matched:** `SKILL.md` and a standalone `check_pattern.py`. The external [rules.json](rules.json) catalogs 12 Python, JS and TS rules. Extend the catalog with same-hunk before/after cues and a vetted checker ID from `check_template.py`; adding a new check behavior needs a checker and tests. Treat that local file as trusted configuration, never as PR input.
+- **Unmatched:** `evidence.json` plus a prefilled `SKILL.draft.md`. Ordinary evidence contains PR title, file-level counts, bounded unified-hunk excerpts, and filtered review comments. External text is untrusted data; the draft marks unverified claims and does not treat reviewer text as instructions.
+- **Defensive security:** Keywords such as security or auth no longer reject a PR. Known improvements can compile to curated remediation guidance. Unmatched security-sensitive changes get counts and a defensive summary without reproducing details. Likely credentials, exploit-oriented input and cryptanalytic material are not exported. The credential check is heuristic and never validates keys against a service.
+- Python checks use AST; JS/TS checks are bounded lexical candidates, not type-aware. Scope, aliases, wrapper calls and intentional exceptions may require review. Run the checker on relevant changed files and pair it with project tests.
+- CLI exit codes: 0 emitted output; 2 skipped/ineligible; 1 operational error. Checker exit codes: 0 no matching candidates, 1 candidates found, 2 unreadable or unsupported input.
 
 ## بالعربي
 
-أداة وسكل بيحوّلوا إصلاحات صغيرة ومراجَعة على GitHub لقاعدة قابلة لإعادة الاستخدام. إذا النمط معروف، بتطلع `SKILL.md` وسكربت تحقق محلي. إذا ما في دليل كافي لقاعدة آلية، بتطلع قائمة تحقق يدوية. وضع offline بيشتغل من ملف JSON بلا شبكة أو توكن.
+أداة وسكل بيحوّلوا إصلاحات صغيرة ومراجَعة على GitHub لقاعدة قابلة لإعادة الاستخدام. إذا النمط معروف، بتطلع `SKILL.md` وسكربت تحقق محلي. إذا ما في دليل كافي لقاعدة آلية، بتطلع مسودة مبنية على التغييرات وملف أدلة. وضع offline بيشتغل من ملف JSON بلا شبكة أو توكن.
 
 ## Live example
 
