@@ -33,3 +33,10 @@ Use real unified hunk headers in `patch`. Instead of `files`, use `diff` with a 
 ## Live example
 
 [Generated skill](examples/sample-skill/SKILL.md) and [checker](examples/sample-skill/check_pattern.py) from [PR #22](https://github.com/Australian-Future-Hearing-Initiative/afhi-hearing-tests-public/pull/22). It replaces wall-clock readings with a monotonic clock when measuring elapsed intervals. Generated from the public GitHub API without credentials; checked against synthetic good and bad Python snippets. No upstream code was executed.
+
+## Related ZoZoPeak projects | مشاريع ZoZoPeak المرتبطة
+
+- [Agent Skills Lab — reusable agent skills](https://github.com/yazanzozopeak/agent-skills-lab)
+- [Verify Test Receipts — verify test evidence](https://github.com/yazanzozopeak/verify-test-receipts)
+- [Public project directory | دليل جميع المشاريع العامة](https://github.com/yazanzozopeak/zozopeak-tools-showcase/blob/main/PROJECTS.md)
+
